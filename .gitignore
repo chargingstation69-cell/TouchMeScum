@@ -1,0 +1,10 @@
+bin/
+dist/
+ModelShaders/UnityProject/Library/
+ModelShaders/UnityProject/Logs/
+ModelShaders/UnityProject/Temp/
+ModelShaders/UnityProject/UserSettings/
+ModelShaders/UnityProject/Build/
+ModelShaders/UnityProject/Assets/
+ModelShaders/UnityProject/*.csproj
+ModelShaders/UnityProject/*.sln
