@@ -5,7 +5,8 @@
 #   add -Install to copy the results into the game (close the game first for the plugin).
 param(
     [Parameter(Mandatory = $true)][string]$GameDir,
-    [switch]$BundleOnly, [switch]$PluginOnly, [switch]$Install
+    [switch]$BundleOnly, [switch]$PluginOnly, [switch]$Install,
+    [switch]$DesktopTest  # testing only: a plugin that also runs without VR (-novr)
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -26,7 +27,8 @@ if (-not $BundleOnly) {
     ForEach-Object { '/reference:' + (Join-Path $managed $_) }
   $refs += @('BepInEx.Core.dll','BepInEx.Unity.Mono.dll','BepInEx.Unity.Common.dll','0Harmony.dll') | ForEach-Object { '/reference:' + (Join-Path $core $_) }
   $out = Join-Path $bin 'ModelShaders.dll'
-  & dotnet $csc.FullName /nologo /noconfig /nostdlib+ /target:library /optimize+ /langversion:7.3 /nowarn:1701,1702 "/out:$out" @refs (Join-Path $here 'ModelShaders.cs')
+  $defs = @(); if ($DesktopTest) { $defs += '/define:DESKTOP_TEST' }
+  & dotnet $csc.FullName /nologo /noconfig /nostdlib+ /target:library /optimize+ /langversion:7.3 /nowarn:1701,1702 "/out:$out" @defs @refs (Join-Path $here 'ModelShaders.cs')
   if ($LASTEXITCODE -ne 0) { throw "Plugin build failed" }
   "Built plugin: $out"
   if ($Install) { Copy-Item $out (Join-Path $game 'BepInEx\plugins\ModelShaders.dll') -Force; "Installed plugin." }

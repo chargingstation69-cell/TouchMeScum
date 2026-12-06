@@ -51,10 +51,16 @@ namespace ModelShaders
         string toast; float toastUntil;
         GUIStyle toastStyle;
 
+#if DESKTOP_TEST
+        const bool DesktopTest = true; // build.ps1 -DesktopTest: runs without VR, for testing on a monitor only
+#else
+        const bool DesktopTest = false;
+#endif
+
         void Awake()
         {
             Log = Logger;
-            if (Environment.GetCommandLineArgs().Any(a => a.Equals("-novr", StringComparison.OrdinalIgnoreCase)))
+            if (!DesktopTest && Environment.GetCommandLineArgs().Any(a => a.Equals("-novr", StringComparison.OrdinalIgnoreCase)))
             {
                 Log.LogInfo("Model Shaders is VR only: off in this NO VR launch.");
                 enabled = false;
@@ -185,7 +191,7 @@ namespace ModelShaders
             var noVR = vr != null ? HarmonyLib.AccessTools.Field(vr, "noVR") : null;
             bool off = false;
             try { off = noVR != null && noVR.IsStatic && (bool)noVR.GetValue(null); } catch { }
-            if (vr == null || off)
+            if (vr == null || (off && !DesktopTest))
             {
                 Log.LogInfo("Model Shaders is VR only: " + (vr == null ? "VSVRMod2 isn't loaded" : "VSVRMod2 is running without VR") + ", so it stays off.");
                 enabled = false;
