@@ -6,7 +6,8 @@
 //     controller itself still pulls (Grab.Pull); past the stretch limit the grip slips (GrabLogic.Update).
 //   * Fingers: wrapped across a foot, thigh or neck (around it, on the side you took it), cupped on her crotch
 //     pointing down along her, a fist in her hair, wrapped elsewhere.
-//   * TryFinger (trigger pressed with the fingertip near an opening, no grip): a finger in her: the index in her
+//   * TryFinger (trigger held with the fingertip at an opening, or a little way in past it; pressed before or after
+//     getting there, grip or not, a light buzz when you're there): a finger in her: the index in her
 //     anus or mouth, middle and ring together in her pussy. The hand turns so the finger lies along the opening's
 //     axis with the palm toward her front (pussy, anus; in her mouth toward the lip it hooks), and only slides along
 //     it (UpdateFinger), up to the depth limit; moving the controller off to the side or back out pulls it out, as
@@ -161,10 +162,37 @@ namespace Touch
             float along = Vector3.Dot(off, axis);
             float lat = (off - axis * along).magnitude;
             dist = off.magnitude;
-            // Anywhere just outside or at the opening; the hand is turned onto its axis, so the angle doesn't matter.
-            // Her mouth is smaller and has her nose and chin around it: closer in.
-            if (hole.Mouth) return along >= -0.03f * k && along <= 0.02f * k && lat <= 0.025f * k;
-            return along >= -0.05f * k && along <= 0.03f * k && lat <= 0.04f * k;
+            // Anywhere just outside the opening or already in past it (in VR the hand easily ends up inside her: the
+            // finger then starts that deep); the hand is turned onto its axis, so the angle doesn't matter. Kept inside
+            // UpdateFinger's limits (out at 5 cm before it or 7 cm off to the side), so it doesn't go in and out.
+            // Her mouth is smaller and has her nose and chin around it: closer in to the side, but it may be in past
+            // her lips too (MouthFinger lets go at 3.5 cm before them or off to the side).
+            if (hole.Mouth) return along >= -0.03f * k && along <= Mathf.Max(0.02f * k, hole.Max) && lat <= 0.025f * k;
+            return along >= -0.04f * k && along <= Mathf.Max(0.03f * k, hole.Max) && lat <= 0.05f * k;
+        }
+
+        static float nextMissLog;
+
+        /// <summary>The trigger was pressed but no finger went in: if the hand was near one of her openings, log how far
+        /// off it was (rate-limited), so a VR session's log shows why.</summary>
+        static void MissedFinger(Hand h, List<Body> live, float now)
+        {
+            if (now < nextMissLog) return;
+            Body best = null; Hole bestHole = null; float bestD = 0.15f;
+            foreach (var b in live)
+                foreach (var hole in FingerHoles(b))
+                {
+                    float d = Vector3.Distance(h.PointTip(DigitFor(hole)), b.HoleEntry(hole));
+                    if (d < bestD) { bestD = d; best = b; bestHole = hole; }
+                }
+            if (best == null) return;
+            nextMissLog = now + 3f;
+            var off = h.PointTip(DigitFor(bestHole)) - best.HoleEntry(bestHole);
+            var axis = best.HoleAxis(bestHole);
+            float along = Vector3.Dot(off, axis), lat = (off - axis * along).magnitude;
+            TouchPlugin.Log.LogInfo(string.Format("Finger missed: {0} hand's trigger {1:F1} cm from her {2} ({3:F1} cm {4} the opening, {5:F1} cm off to the side; {6:F1} scale){7}.",
+                HandName(h), bestD * 100f, bestHole.Name, Mathf.Abs(along) * 100f, along < 0f ? "before" : "past", lat * 100f, best.Scale,
+                !bestHole.Anal && !bestHole.Mouth && best.ClothedBelow ? "; she's clothed below" : ""));
         }
 
         /// <summary>Which fingers go in: middle and ring in her pussy, the index in her anus or mouth.</summary>
@@ -186,8 +214,9 @@ namespace Touch
             return false;
         }
 
-        /// <summary>Trigger pressed: is the fingertip at one of her openings? Then a finger goes in.</summary>
-        static bool TryFinger(Hand h, List<Body> live, Settings s, float now)
+        /// <summary>Trigger held with the fingertip at one of her openings: a finger goes in. (justPressed: the trigger
+        /// went down this frame, for the buzz when she's blocking you.)</summary>
+        static bool TryFinger(Hand h, List<Body> live, Settings s, float now, bool justPressed)
         {
             Body best = null; Hole bestHole = null; float bestD = float.MaxValue;
             foreach (var b in live)
@@ -208,7 +237,7 @@ namespace Touch
             var kind = bestHole.Mouth ? ZoneKind.Mouth : bestHole.Anal ? ZoneKind.Anus : ZoneKind.Crotch;
             var zone = best.Zones.FirstOrDefault(z => z.Valid && z.Kind == kind);
             if (zone == null) return false;
-            if (best.GrabBlocked) { h.Buzz(0.3f * s.Haptics.Value, 0.05f); return true; }
+            if (best.GrabBlocked) { if (justPressed) h.Buzz(0.3f * s.Haptics.Value, 0.05f); return true; }
             int digit = DigitFor(bestHole);
             var reference = bestHole.Mouth ? best.HeadBone : best.HipsBone;
             if (reference == null) return false;
@@ -217,10 +246,13 @@ namespace Touch
                 B = best, Z = zone, Ref = reference, SkinRef = reference, GraspLocal = reference.InverseTransformPoint(h.Center), Start = now,
                 Finger = true, Digit = digit, Hole = bestHole, Style = digit == 1 ? HandStyle.PointMiddle : HandStyle.Point,
             };
+            // Already in past the opening (VR): the finger starts that deep instead of racing in, which she'd take as rough.
+            h.Held.Depth = h.Held.PeakDepth = Mathf.Clamp(Vector3.Dot(h.PointTip(digit) - best.HoleEntry(bestHole), best.HoleAxis(bestHole)), 0f, bestHole.Max);
             h.LastSlap = now;
             h.Buzz(0.2f * s.Haptics.Value, 0.03f);
-            TouchPlugin.Log.LogInfo(string.Format("Finger: {0} hand at her {1} on {2} ({3}){4}, up to {5:F1} cm.", HandName(h), bestHole.Name, best.Go.name,
-                digit == 1 ? "middle and ring fingers" : "index finger", bestHole.FromMesh ? "" : " (opening placed from her bones)", bestHole.Max * 100f));
+            TouchPlugin.Log.LogInfo(string.Format("Finger: {0} hand at her {1} on {2} ({3}){4}, up to {5:F1} cm{6}.", HandName(h), bestHole.Name, best.Go.name,
+                digit == 1 ? "middle and ring fingers" : "index finger", bestHole.FromMesh ? "" : " (opening placed from her bones)", bestHole.Max * 100f,
+                h.Held.Depth > 0.002f ? string.Format(", starting {0:F1} cm in", h.Held.Depth * 100f) : ""));
             best.OnGrab(zone, s);
             return true;
         }

@@ -116,8 +116,16 @@ namespace Touch
             bool trigPressed = trig && !h.TriggerDown;
             h.TriggerDown = trig;
 
+            // The trigger only has to be held when the fingertip reaches an opening (pressing first and then moving in
+            // works too), and a resting grip doesn't stop it: in VR both happen all the time.
+            bool atHole = false;
+            if (h.Held == null && allowed && h.Active) foreach (var b in live) if (NearHole(h, b)) { atHole = true; break; }
+            if (atHole && !h.AtHole && !h.IsTest) h.Buzz(0.12f * s.Haptics.Value, 0.03f); // you can feel where it is
+            h.AtHole = atHole;
+            if (h.Held == null && trigPressed && !atHole && allowed && h.Active && !h.IsTest) MissedFinger(h, live, now);
+
             if (h.Held != null && h.Held.Finger) UpdateFinger(h, h.Held, allowed, trig, s, now);
-            else if (h.Held == null && trigPressed && !down && allowed && h.Active && TryFinger(h, live, s, now)) { }
+            else if (h.Held == null && trig && atHole && TryFinger(h, live, s, now, trigPressed)) { }
             else if (h.Held != null)
             {
                 var g = h.Held;

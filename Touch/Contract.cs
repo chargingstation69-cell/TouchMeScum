@@ -113,12 +113,10 @@ namespace Touch
 
         static FsmString Global(string name) { return FsmVariables.GlobalVariables.FindFsmString(name); }
 
-        /// <summary>The kinks on for the coming/current session (GlobalFlags/Kinks), or the contract's if that's empty.</summary>
-        public static List<string> SessionKinks()
+        /// <summary>The kinks ticked in the contract (GlobalFlags/OwnedKinks). The session only gets a random few of
+        /// them (MenuManager's Available Kinks draws MinimumKinksUsed..MaximumKinksUsed into GlobalFlags/Kinks).</summary>
+        public static List<string> OwnedKinks()
         {
-            var k = Global("GlobalFlags/Kinks");
-            var list = Split(k != null ? k.Value : null);
-            if (list.Count > 0) return list;
             var o = Global("GlobalFlags/OwnedKinks");
             return Split(o != null ? o.Value : null);
         }

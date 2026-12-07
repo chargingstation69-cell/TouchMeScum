@@ -193,7 +193,7 @@ namespace Touch
             add(TouchName, "[SUCCUNAME] lets you touch her this session: caress her, stroke her hair, cup her face, tickle her and slap her. Grabbing her still needs Hands-on. Touching her without asking is an offence, and she punishes repeat offenders.");
             add(HandsName, "[SUCCUNAME] lets you get hands-on this session: grab and hold her breasts, butt, hips, thighs (inner thighs too), feet and hair, squeeze, as well as everything Touch Me allows. Between her legs still needs Intimate. Touching her without asking is an offence, and she punishes repeat offenders.");
             add(IntimateName, "[SUCCUNAME] lets you touch her intimately this session: between her legs too, as well as everything Hands-on allows. Touching her without asking is an offence, and she punishes repeat offenders.");
-            add(GropeName, "A whole session of [SUCCUNAME] offering herself to your hands: every task is one of her touch rewards, one after another. She shows you her breasts, smothers you with them, bends over, bounces them in your hands, lets you grab her butt and squats over you, close to you and whispering in your ears.");
+            add(GropeName, "A whole session of [SUCCUNAME] offering herself to your hands: every task is one of her touch rewards, one after another. She shows you her breasts, bends over, bounces them in your hands, lets you grab her butt and squats over you, close to you and whispering in your ears.");
             explained = true;
         }
 

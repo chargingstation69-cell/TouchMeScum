@@ -8,7 +8,9 @@
 //     own recordings from its ASMR player (moans, mmm, giggles, kisses, gasps, breathing), more when you touch her.
 //   * Grope sesh (a Request Favors row, see Permission): that session the game's other rewards get weight 0, the
 //     touch events are added to the regular task list too, and EventManagement.ForcedReward is kept on, so every
-//     task is one of them.
+//     task (after the game's intro) is one of them. Which ones is the contract's say (OwnedKinks): the rows don't
+//     require their kinks of the game, because a session only draws a random few of the contract's kinks
+//     (GlobalFlags/Kinks), which left one or two scenes. TouchSmother is left out: her chest covers the view.
 //   * Body-part worship (Grope sesh only): one task per worship kink the contract has ticked (Feet, Armpit, Butt,
 //     Breast, Belly, Thigh, Crotch Worship; the game checks EventRequiredFeatures), in the game's worship poses,
 //     "kiss/lick her ... while your hands roam over her". Touching is allowed as in the touch events; she stays in
@@ -42,6 +44,7 @@ namespace Touch
             public bool Worship;     // Grope sesh only: a body-part worship task (needs its kink ticked in the contract)
             public string Kink = "60"; // EventKink, as the game's own worship rows
             public string Toggle;    // its contract kink (Contract.Items), required when Contract checkboxes is on
+            public bool NotGrope;    // left out of a Grope sesh
         }
 
         const string Prefix = "[PREAMBLE/DOMNAME] [INTERACTREWARD] ", WorshipPrefix = "[PREAMBLE] ", Roam = " while your hands roam over her";
@@ -51,8 +54,9 @@ namespace Touch
             new Ev { Name = "TouchBreasts", Toggle = Contract.Breasts, Phrase = "lets you touch her breasts", Text = "while she lets you touch her breasts",
                 Scenes = "Special_Animate_SexyPose[BreastWorship], Special_Animate_SexyPose[BreastWorship2]",
                 Sounds = new[] { "ASMRMmmm", "ASMRMmmm", "ASMRMmmm", "MuffledMoan", "MuffledMoan", "Hmmmmm", "Hmmmmm", "ASMRGiggle", "ASMRKiss", "Uhhh", "ASMRGasp" } },
+            // Not in a Grope sesh: her chest covers the whole view and there's nothing to reach (user, 2026-12-06).
             new Ev { Name = "TouchSmother", Toggle = Contract.Smother, Phrase = "breasts pressed to your face", Text = "with her breasts pressed to your face and your hands on them",
-                Scenes = "Special_NoIK_BoobSmother", Features = "Smothering", Placed = true,
+                Scenes = "Special_NoIK_BoobSmother", Features = "Smothering", Placed = true, NotGrope = true,
                 Sounds = new[] { "SMOTHERAUDIO/ASMRMmmm", "SMOTHERAUDIO/ASMRMmmm", "SMOTHERAUDIO/ASMRGiggle", "SMOTHERAUDIO/ASMRGasp", "MuffledMoan", "ASMRMmmm", "Hmmmmm" } },
             new Ev { Name = "TouchBendOver", Toggle = Contract.BendOver, Phrase = "bends over and lets you get your hands on her", Text = "while she bends over and lets you get your hands on her",
                 Scenes = "Special_Animate_BendFront, Special_Animate_BendFrontStraight",
@@ -147,8 +151,10 @@ namespace Touch
                 }
                 if ((!timed && !grope) || text.Contains("," + Events[0].Name + ",")) return;
                 int quiet = 0;
-                // Grope sesh: the game's other rewards only go if one of ours can come up (its kinks on this session).
-                string none = grope ? NoneUsable() : null;
+                // Grope sesh: the contract decides which scenes come up, not the session's random draw of kinks.
+                var owned = grope ? Contract.OwnedKinks() : null;
+                // The game's other rewards only go if one of ours can come up.
+                string none = grope ? NoneUsable(owned) : null;
                 if (none != null) TouchPlugin.Log.LogWarning("Touch: Grope sesh, but " + none + "; the game's own rewards stay in.");
                 if (grope && none == null) text = OnlyOurRewards(text, nl, out quiet);
                 // Numbered on from the list's last ID (the game may look rows up by number).
@@ -162,12 +168,15 @@ namespace Touch
                     if (e.Worship && !grope) continue; // normal sessions keep the game's own worship tasks
                     string id = "ID" + (++max);
                     string only = (S.OnlyEvent.Value ?? "").Trim();
-                    string w = only.Length > 0 && !OnlyMatches(only, e.Name) ? "0" : weight.ToString();
-                    ids.Add(id + " " + e.Name + (w == "0" ? " (weight 0: testing)" : ""));
+                    string skip = grope ? GropeSkip(e, owned) : null;
+                    string w = skip != null || (only.Length > 0 && !OnlyMatches(only, e.Name)) ? "0" : weight.ToString();
+                    ids.Add(id + " " + e.Name + (skip != null ? " (weight 0: " + skip + ")" : w == "0" ? " (weight 0: testing)" : ""));
                     // EventID,EventNames,EventRequiredFeatures,EventText,EventPreRequirements,EventMultiplier,EventPossibleScenes,EventForcedEmotion,
                     // EventClothed,EventRewardPunishment,EventAppliedModifiers,EventIncompatibleModifiers,EventRequiredModifiers,EventToggleDiff,EventKink,
                     // then timed: EventIncompatibleLayers,EventCountedPossible; primary: EventTags
-                    string features = Features(e);
+                    // In a Grope sesh no kink is required of the game (GropeSkip has already checked the contract): the
+                    // session draws only a random few of the contract's kinks, which left one or two scenes.
+                    string features = grope ? "" : Features(e);
                     var row = e.Worship
                         // As the game's own worship rows: mouth busy, its kink level, the oral/service layers.
                         ? new List<string> { id, e.Name, Csv(features), Csv(WorshipPrefix + e.Text), "", weight.ToString(), Csv(e.Scenes), "",
@@ -195,14 +204,22 @@ namespace Touch
             return string.Join(", ", f.ToArray());
         }
 
-        /// <summary>Grope sesh: why none of the touch events can come up this session (their kinks), or null if one can.</summary>
-        static string NoneUsable()
+        /// <summary>Grope sesh: why this event can't come up (left out, or not ticked in the contract), or null if it can.
+        /// The contract (OwnedKinks) decides, not the session's random draw of kinks.</summary>
+        static string GropeSkip(Ev e, List<string> owned)
         {
-            var kinks = Contract.SessionKinks();
-            if (kinks.Count == 0) return null; // can't tell; as before
-            foreach (var e in Events)
-                if (Features(e).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).All(kinks.Contains)) return null;
-            return "no touch scene is ticked (with its other kinks) for this session";
+            if (e.NotGrope) return "not in a Grope sesh";
+            if (owned == null || owned.Count == 0) return null; // can't tell
+            if (Contract.On && e.Toggle != null && !owned.Contains(e.Toggle)) return "unticked in the contract";
+            if (e.Worship && !string.IsNullOrEmpty(e.Features) && !owned.Contains(e.Features)) return e.Features + " unticked in the contract";
+            return null;
+        }
+
+        /// <summary>Grope sesh: why none of the touch events can come up, or null if one can.</summary>
+        static string NoneUsable(List<string> owned)
+        {
+            if (Events.Any(e => GropeSkip(e, owned) == null)) return null;
+            return "no touch scene is ticked in the contract";
         }
 
         /// <summary>Punishment test: every punishment but DefaultPunishment gets weight 0, and its text is the hands-off one.</summary>

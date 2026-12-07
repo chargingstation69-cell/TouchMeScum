@@ -100,6 +100,7 @@ namespace Touch
         // Grab state (driven by TouchPlugin).
         public Grab Held;
         public bool GripDown, TriggerDown;
+        public bool AtHole; // the fingertip is where the trigger would put a finger in her (for the haptic tick)
         /// <summary>She is holding this hand (HandGuide): grip goes to her, and the drawn hand goes where she leads it.</summary>
         public Body GuidedBy;
         /// <summary>This hand's grip/trigger are being used to hold her: VSVRMod2 must not see them.</summary>
